@@ -10,7 +10,7 @@ from . import crypto, keystore
 from .errors import PQLError
 from .fingerprint import machine_fingerprint
 from .license import issue_license, load_license_file, verify_license
-from .manifest import build_manifest, load_manifest_file, verify_manifest
+from .manifest import build_manifest, load_manifest_file, rel_exclude, verify_manifest
 
 
 def _priv() -> tuple[bytes, str]:
@@ -57,7 +57,7 @@ def cmd_verify(a):
 
 def cmd_sign_manifest(a):
     sk, alg = _priv()
-    m = build_manifest(a.root, sk, alg=alg, exclude={Path(a.out).name} | set(a.exclude or []))
+    m = build_manifest(a.root, sk, alg=alg, exclude=rel_exclude(a.root, a.out) | set(a.exclude or []))
     Path(a.out).write_text(json.dumps(m, indent=2), encoding="utf-8")
     print(f"Манифест: {len(m['payload']['files'])} файлов -> {a.out}")
 
@@ -65,7 +65,7 @@ def cmd_sign_manifest(a):
 def cmd_verify_manifest(a):
     pk, alg = keystore.load_public_key(a.public_key)
     verify_manifest(a.root, load_manifest_file(a.manifest), pk, expected_alg=alg,
-                    exclude={Path(a.manifest).name} | set(a.exclude or []))
+                    exclude=rel_exclude(a.root, a.manifest) | set(a.exclude or []))
     print("ЦЕЛОСТНОСТЬ ПОДТВЕРЖДЕНА")
 
 
@@ -106,6 +106,9 @@ def main(argv=None) -> int:
         return 0
     except PQLError as e:
         print(f"ОШИБКА [{type(e).__name__}]: {e}", file=sys.stderr)
+        return 2
+    except OSError as e:
+        print(f"ОШИБКА [файл или папка]: {e}", file=sys.stderr)
         return 2
 
 

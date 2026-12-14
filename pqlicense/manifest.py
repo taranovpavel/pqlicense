@@ -11,6 +11,14 @@ from .errors import IntegrityError, InvalidSignature, MalformedData
 _SKIP_DIRS = {".git", "__pycache__", ".pytest_cache", ".venv"}
 
 
+def rel_exclude(root: str, path: str) -> set[str]:
+    """Путь манифеста относительно корня приложения (для исключения из хэширования)."""
+    try:
+        return {Path(path).resolve().relative_to(Path(root).resolve()).as_posix()}
+    except ValueError:
+        return set()  # манифест лежит вне корня: исключать нечего
+
+
 def _hash_file(path: Path) -> str:
     h = hashlib.sha3_256()
     with path.open("rb") as f:

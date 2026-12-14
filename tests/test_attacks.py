@@ -217,3 +217,25 @@ def test_tc21_keystore_tampered_file(tmp_path, keys):
 def test_tc22_weak_passphrase_rejected(tmp_path, keys):
     with pytest.raises(KeyStoreError):
         keystore.save_private_key(str(tmp_path / "k"), keys[1], "123", crypto.DEFAULT_ALG)
+
+
+# ---------- встраивание (guard) ----------
+def test_tc23_guard_manifest_inside_app_root(tmp_path, keys):
+    """Регрессия: manifest.json внутри папки приложения не считается постороннним файлом."""
+    from pqlicense import keystore as ks
+    from pqlicense.guard import enforce
+    pk, sk = keys
+    app_dir = tmp_path / "app"; app_dir.mkdir()
+    (app_dir / "app.py").write_text("print(1)")
+    ks.save_public_key(str(tmp_path / "pub.json"), pk, crypto.DEFAULT_ALG)
+    import json as j
+    m = build_manifest(str(app_dir), sk)
+    (app_dir / "manifest.json").write_text(j.dumps(m))
+    (tmp_path / "lic.json").write_text(j.dumps(_issue(sk)))
+    kw = dict(product=PRODUCT, public_key_path=str(tmp_path / "pub.json"),
+              license_path=str(tmp_path / "lic.json"), app_root=str(app_dir),
+              manifest_path=str(app_dir / "manifest.json"), exit_on_fail=False)
+    assert enforce(**kw)["customer"] == "Test LLC"
+    (app_dir / "app.py").write_text("print('patched')")
+    with pytest.raises(IntegrityError):
+        enforce(**kw)
